@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="boardpad">
+<meta name="theme-color" content="#0e1014">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/app.css?v=__VERSION__">
+<title>boardpad</title>
+</head>
+<body>
+<div id="app">
+  <section id="pad">
+    <header id="bar">
+      <button id="status" class="pill" type="button"><span class="dot"></span><span id="statusText">Starting…</span></button>
+      <span class="spacer"></span>
+      <button id="kbdToggle" class="icon" type="button" aria-label="Show or hide keyboard">⌨︎</button>
+      <button id="gear" class="icon" type="button" aria-label="Settings">⚙︎</button>
+    </header>
+    <div id="padHint"><span>One finger moves</span> · <span>tap clicks</span> · <span>two-finger tap right-clicks</span> · <span>two fingers scroll</span> · <span>double-tap and hold to drag</span></div>
+    <div id="padMsg"></div>
+    <div id="padButtons">
+      <div class="pbtn" data-btn="left" role="button" aria-label="Left click">Left</div>
+      <div class="pbtn" data-btn="right" role="button" aria-label="Right click">Right</div>
+    </div>
+  </section>
+  <section id="kbd" aria-label="Keyboard"></section>
+</div>
+
+<!-- Visible from the first paint, so the app never opens to a blank page. -->
+<div id="connect" class="overlay">
+  <div class="card connect-card">
+    <h1>boardpad</h1>
+    <p id="connectMsg">Connecting to your computer…</p>
+    <div id="choices" class="choices hidden">
+      <button id="scanBtn" type="button" class="primary big">Scan QR</button>
+      <button id="codeBtn" type="button" class="secondary big">Enter code</button>
+    </div>
+    <form id="codeForm" class="hidden" autocomplete="off">
+      <input id="codeInput" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="11" placeholder="XXXX-XXXX" aria-label="Code from the terminal">
+      <button id="codeGo" type="submit" class="primary">Connect</button>
+    </form>
+    <p id="connectHint" class="muted hidden">On the computer run <code>boardpad start</code>: it shows the QR and the code.</p>
+    <input id="photoInput" class="visually-hidden" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
+  </div>
+  <noscript><p>boardpad needs JavaScript.</p></noscript>
+</div>
+
+<div id="scanner" class="overlay hidden">
+  <div class="scan-box">
+    <video id="scanVideo" playsinline muted autoplay></video>
+    <div class="scan-frame"></div>
+  </div>
+  <p id="scanMsg">Point the camera at the QR code in the terminal.</p>
+  <div class="buttons">
+    <button id="scanPhoto" type="button" class="secondary">Take a photo instead</button>
+    <button id="scanCancel" type="button" class="primary">Cancel</button>
+  </div>
+</div>
+
+<div id="tip" class="overlay hidden">
+  <div class="card">
+    <h2 id="tipTitle">Paired ✓</h2>
+    <p id="tipA2hs">For a full-screen app, add boardpad to your Home Screen: in Safari tap <b>Share</b> <span class="share">⎙</span> › <b>Add to Home Screen</b>; in Chrome tap <b>⋮</b> › <b>Add to Home screen</b>. The pairing goes with it.</p>
+    <p id="tipMoved" class="muted hidden"></p>
+    <p id="tipIp" class="muted hidden">This page uses an IP address because your network didn’t answer the <code>.local</code> name. If your computer’s IP address changes, open the app and use <b>Enter code</b> with the code from <code>boardpad start</code> (or give the computer a fixed IP in your router).</p>
+    <button id="tipOk" type="button" class="primary">Got it</button>
+  </div>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <div class="card">
+    <h2>Settings</h2>
+    <label class="range">Pointer speed <output id="o_sensitivity"></output>
+      <input type="range" id="s_sensitivity" min="0.4" max="5" step="0.1"></label>
+    <label class="range">Acceleration <output id="o_acceleration"></output>
+      <input type="range" id="s_acceleration" min="0" max="2.5" step="0.1"></label>
+    <label class="range">Scroll speed <output id="o_scroll_speed"></output>
+      <input type="range" id="s_scroll_speed" min="0.2" max="4" step="0.1"></label>
+    <label class="check"><input type="checkbox" id="s_natural_scroll"> Natural scrolling (content follows fingers)</label>
+    <label class="check"><input type="checkbox" id="s_inertia"> Scroll inertia</label>
+    <label class="check"><input type="checkbox" id="s_tap_to_click"> Tap to click</label>
+    <label class="check"><input type="checkbox" id="s_haptics"> Haptic ticks (iOS 18+)</label>
+    <dl id="about"></dl>
+    <div class="buttons">
+      <button id="unpair" type="button" class="danger">Unpair this phone</button>
+      <button id="settingsClose" type="button" class="primary">Done</button>
+    </div>
+  </div>
+</div>
+
+<script src="/nacl-fast.min.js?v=__VERSION__"></script>
+<script src="/proto.js?v=__VERSION__"></script>
+<script src="/app.js?v=__VERSION__"></script>
+</body>
+</html>

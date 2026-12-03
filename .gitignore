@@ -1,0 +1,61 @@
+# --- secrets, keys and certificates (never commit) -----------------------
+# boardpad keeps its own keys outside the repo (%APPDATA%\boardpad, ~/.config/boardpad,
+# ~/Library/Application Support/boardpad); these patterns guard against copies.
+*.pem
+*.key
+*.crt
+*.cer
+*.der
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+.env
+.env.*
+*.secret
+secrets.*
+.pypirc
+devices.json
+/config.json
+boardpad-home/
+bphome*/
+
+# --- Python build / packaging ----------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+build/
+dist/
+wheels/
+*.whl
+*.tar.gz
+.eggs/
+pip-wheel-metadata/
+
+# --- environments and tools ------------------------------------------------
+.venv/
+venv/
+env/
+.tox/
+.nox/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/
+
+# --- editors / OS -----------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- test artifacts ---------------------------------------------------------
+tests/_screenshots/
+*.y4m

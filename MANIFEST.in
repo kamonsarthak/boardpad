@@ -1,0 +1,4 @@
+include LICENSE README.md
+recursive-include tests *.py *.cjs
+include tools/make_icons.py
+global-exclude __pycache__ *.py[cod] *.pem *.key *.crt

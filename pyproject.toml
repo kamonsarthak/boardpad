@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "boardpad"
+version = "0.1.0"
+description = "Turn your phone into a trackpad and keyboard for your computer over local Wi-Fi (end-to-end encrypted, no app install)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE", "boardpad/static/nacl-LICENSE.txt", "boardpad/static/jsQR-LICENSE.txt"]
+authors = [{ name = "kamonsarthak" }]
+maintainers = [{ name = "kamonsarthak" }]
+keywords = ["trackpad", "touchpad", "keyboard", "remote", "mouse", "phone", "iphone", "android", "websocket", "pwa"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: JavaScript",
+    "Topic :: Desktop Environment",
+    "Topic :: System :: Hardware :: Hardware Drivers",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "aiohttp>=3.9",
+    "pynacl>=1.5",
+    "qrcode>=7.4",
+    "zeroconf>=0.130",
+    "cryptography>=41",
+    # Windows uses a native SendInput backend; macOS and Linux use pynput.
+    "pynput>=1.7.6; sys_platform != 'win32'",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7", "playwright>=1.40"]
+
+[project.urls]
+Homepage = "https://github.com/kamonsarthak/boardpad"
+Repository = "https://github.com/kamonsarthak/boardpad"
+Issues = "https://github.com/kamonsarthak/boardpad/issues"
+Documentation = "https://github.com/kamonsarthak/boardpad#readme"
+
+[project.scripts]
+boardpad = "boardpad.cli:main"
+
+[tool.setuptools]
+packages = ["boardpad", "boardpad.input", "boardpad.static"]
+include-package-data = false  # ship exactly what package-data lists below
+
+[tool.setuptools.package-data]
+"boardpad.static" = ["*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

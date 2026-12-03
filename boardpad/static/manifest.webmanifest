@@ -1,0 +1,13 @@
+{
+  "name": "boardpad",
+  "short_name": "boardpad",
+  "description": "Trackpad and keyboard for your computer",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e1014",
+  "theme_color": "#0e1014",
+  "icons": [
+    { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
