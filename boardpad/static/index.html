@@ -20,7 +20,7 @@
     <header id="bar">
       <button id="status" class="pill" type="button"><span class="dot"></span><span id="statusText">Starting…</span></button>
       <span class="spacer"></span>
-      <button id="kbdToggle" class="icon" type="button" aria-label="Show or hide keyboard">⌨︎</button>
+      <button id="kbdToggle" class="icon" type="button" aria-label="Show or hide the keyboard" aria-pressed="false">⌨︎</button>
       <button id="gear" class="icon" type="button" aria-label="Settings">⚙︎</button>
     </header>
     <div id="padHint"><span>One finger moves</span> · <span>tap clicks</span> · <span>two-finger tap right-clicks</span> · <span>two fingers scroll</span> · <span>double-tap and hold to drag</span></div>
@@ -30,7 +30,12 @@
       <div class="pbtn" data-btn="right" role="button" aria-label="Right click">Right</div>
     </div>
   </section>
-  <section id="kbd" aria-label="Keyboard"></section>
+  <!-- Computer-only keys (modifiers for this computer's OS, esc, tab, arrows, fn).
+       They sit between the trackpad and the phone's own keyboard. -->
+  <section id="kbd" aria-label="Computer keys"></section>
+  <!-- Invisible field that brings up the phone's own keyboard; app.js forwards what is typed. -->
+  <textarea id="typer" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+            enterkeyhint="enter" inputmode="text" tabindex="-1" aria-label="Type on your computer"></textarea>
 </div>
 
 <!-- Visible from the first paint, so the app never opens to a blank page. -->

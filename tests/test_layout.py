@@ -1,5 +1,6 @@
 """Layout fits phones and tablets: portrait/landscape, notches/safe areas, browser
-bars and rotation. No clipped keys, nothing outside the screen, no page scrolling."""
+bars, the phone's own keyboard and rotation. No clipped keys, nothing outside the
+screen, no page scrolling."""
 
 import asyncio
 
@@ -15,7 +16,8 @@ FOLD_COVER = {"viewport": {"width": 280, "height": 653}, "device_scale_factor": 
               "has_touch": True, "user_agent": "Mozilla/5.0 (Linux; Android 14; SM-F946B) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"}
 
-MEASURE = """(insets) => {
+MEASURE = """(arg) => {
+  const insets = arg.insets, minUsable = arg.min === undefined ? 80 : arg.min;  // null: only must fit
   const vw = innerWidth, vh = innerHeight, bad = [];
   const box = { l: insets.l, t: insets.t, r: vw - insets.r, b: vh - insets.b };
   const sel = '.key, .pbtn, #gear, #kbdToggle, #status';
@@ -34,7 +36,7 @@ MEASURE = """(insets) => {
   const pad = document.querySelector('#pad').getBoundingClientRect();
   const btn = document.querySelector('#padButtons').getBoundingClientRect();
   const usable = btn.top - pad.top - 40;  // trackpad surface between top bar and buttons
-  if (usable < 80 || pad.width < 140) bad.push(['trackpad too small', Math.round(pad.width), Math.round(usable)]);
+  if ((minUsable !== null && usable < minUsable) || pad.width < 140) bad.push(['trackpad too small', Math.round(pad.width), Math.round(usable)]);
   const app = getComputedStyle(document.querySelector('#app'));
   return { bad, dir: app.flexDirection, appH: parseFloat(document.documentElement.style.getPropertyValue('--app-h')), vh };
 }"""
@@ -44,14 +46,15 @@ SET_INSETS = """(i) => { const s = document.documentElement.style;
   s.setProperty('--sal', i.l + 'px'); s.setProperty('--sar', i.r + 'px'); }"""
 
 
-async def check_all_layers(page, insets, label):
+async def check_all_layers(page, insets, label, typing=False, min_usable=80, fn_min_usable=80):
     problems = []
-    for layer in ("", "page-sym", "fn", "page-sym fn"):
-        await page.evaluate("(l) => { document.body.classList.remove('page-sym', 'fn');"
+    base = "typing" if typing else ""
+    for layer, minimum in ((base, min_usable), (base + " fn", fn_min_usable)):
+        await page.evaluate("(l) => { document.body.classList.remove('typing', 'fn');"
                             " l.split(' ').filter(Boolean).forEach(c => document.body.classList.add(c)); }", layer)
-        res = await page.evaluate(MEASURE, insets)
-        problems += [(label, layer or "abc", *b) for b in res["bad"]]
-    await page.evaluate("() => document.body.classList.remove('page-sym', 'fn')")
+        res = await page.evaluate(MEASURE, {"insets": insets, "min": minimum})
+        problems += [(label, layer.strip() or "keys", *b) for b in res["bad"]]
+    await page.evaluate("() => document.body.classList.remove('typing', 'fn')")
     return problems, res
 
 
@@ -85,17 +88,32 @@ def test_layout_fits_every_device_and_orientation(tmp_path, run):
                         insets = {"t": 47, "b": 34, "l": 0, "r": 0} if orient == "portrait" else \
                             {"t": 0, "b": 21, "l": 47, "r": 47}
                         await page.evaluate(SET_INSETS, insets)
-                        bad, res = await check_all_layers(page, insets, f"{name} {orient}")
+                        # fn adds a temporary F1-F12 row; short landscape screens may give it trackpad room
+                        fn_min = 80 if orient == "portrait" else 40
+                        bad, res = await check_all_layers(page, insets, f"{name} {orient}", fn_min_usable=fn_min)
                         problems += bad
                         assert abs(res["appH"] - vh) <= 1, (name, orient, res)  # follows the visible viewport
-                        phone_landscape = orient == "landscape" and vh <= 540
-                        assert res["dir"] == ("row" if phone_landscape else "column"), (name, orient, res["dir"])
+                        assert res["dir"] == "column", (name, orient, res["dir"])
                         # browser bars appearing (visible height shrinks) must re-fit too
                         await page.set_viewport_size({"width": vw, "height": vh - 56})
                         await asyncio.sleep(0.15)
-                        bad, res = await check_all_layers(page, insets, f"{name} {orient} +bars")
+                        bad, res = await check_all_layers(page, insets, f"{name} {orient} +bars", fn_min_usable=fn_min)
                         problems += bad
                         assert abs(res["appH"] - (vh - 56)) <= 1
+                        # the phone's own keyboard open: the app fits the space above it, the
+                        # bottom inset is behind the keyboard. Landscape phones keep a sliver of
+                        # trackpad (25px+ above the buttons); with fn's extra row it only has to fit.
+                        kh = round((vh - 56) * (0.55 if orient == "portrait" else 0.42))
+                        await page.set_viewport_size({"width": vw, "height": kh})
+                        await asyncio.sleep(0.15)
+                        kb_insets = dict(insets, b=0)
+                        await page.evaluate(SET_INSETS, kb_insets)
+                        portrait = orient == "portrait"
+                        bad, res = await check_all_layers(page, kb_insets, f"{name} {orient} +keyboard", typing=True,
+                                                          min_usable=60 if portrait else -15,
+                                                          fn_min_usable=60 if portrait else None)
+                        problems += bad
+                        assert abs(res["appH"] - kh) <= 1
                     if name in ("iPhone 13", "Pixel 7"):
                         await page.screenshot(path=str(tmp_path / f"{name}.png"))
                     await ctx.close()
@@ -134,11 +152,11 @@ def test_rotation_relayouts(tmp_path, run):
                 page = await ctx.new_page()
                 await page.goto(f"{h.base}/#p=ABCDEFGH")
                 await page.wait_for_function("window.__boardpad.state().connected", timeout=10000)
-                for vw, vh, d in ((390, 664, "column"), (844, 340, "row"), (390, 664, "column")):
+                for vw, vh, d in ((390, 664, "column"), (844, 340, "column"), (390, 664, "column")):
                     await page.set_viewport_size({"width": vw, "height": vh})
                     await page.evaluate("() => window.dispatchEvent(new Event('orientationchange'))")
                     await asyncio.sleep(0.3)
-                    res = await page.evaluate(MEASURE, {"t": 0, "b": 0, "l": 0, "r": 0})
+                    res = await page.evaluate(MEASURE, {"insets": {"t": 0, "b": 0, "l": 0, "r": 0}})
                     assert res["dir"] == d and abs(res["appH"] - vh) <= 1 and not res["bad"], res
                 await ctx.close()
 

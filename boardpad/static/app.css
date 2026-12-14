@@ -58,7 +58,7 @@ button { font: inherit; color: inherit; }
 #pad {
   position: relative;
   flex: 1 1 auto;
-  min-height: 140px;
+  min-height: 64px;
   margin: 6px 6px 0;
   border-radius: 18px;
   background:
@@ -162,75 +162,105 @@ button { font: inherit; color: inherit; }
   will-change: transform;
 }
 
-/* ---------------------------------------------------------------- keyboard */
+/* ---------------------------------------------------------------- computer keys */
+/* A slim strip between the trackpad and the phone's own keyboard. With the native
+   keyboard open the app is sized to the space above it, so the strip sits right on it. */
 #kbd {
   flex: 0 0 auto;
-  /* Half the screen on phones, capped on tablets; never so small that keys clip. */
-  height: clamp(190px, 50%, 440px);
   width: 100%;
-  max-width: 1100px;
+  max-width: 900px;
   align-self: center;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 7px 4px calc(var(--sab) + 4px);
-  container-type: size;
+  gap: 5px;
+  padding: 6px 4px calc(var(--sab) + 4px);
+  container-type: inline-size;
 }
-body.kbd-hidden #kbd { display: none; }
-body.kbd-hidden #pad { margin-bottom: calc(var(--sab) + 6px); }
-.row { display: flex; gap: var(--gap); flex: 1 1 0; min-height: 0; }
-.row.r0 { flex: 0.85 1 0; }
-.row[data-page="sym"], .row[data-fn="1"] { display: none; }
-body.page-sym .row[data-page="abc"] { display: none; }
-body.page-sym .row[data-page="sym"] { display: flex; }
-body.fn .row[data-fn="0"] { display: none; }
+/* The home-indicator inset sits behind the native keyboard while it is open. */
+body.typing #kbd { padding-bottom: 5px; }
+.row { display: flex; gap: var(--gap); height: 42px; flex: none; }
+.row[data-fn="1"] { display: none; height: 34px; }
 body.fn .row[data-fn="1"] { display: flex; }
 
 .key {
-  flex: var(--w, 1) 1 0;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 7px;
-  background: var(--key);
+  background: var(--key-alt);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
-  font-size: 18px;
-  /* Scale with the keyboard's own width and height (fits phones to tablets). */
-  font-size: clamp(11px, min(4.7cqw, 7.4cqh), 26px);
+  color: #d4d8e0;
+  font-size: 14px;
+  /* Scale with the strip's width (fits narrow phones to tablets). */
+  font-size: clamp(9px, 3.4cqw, 17px);
   white-space: nowrap;
   overflow: hidden;
 }
-.key.special { background: var(--key-alt); font-size: 13px; font-size: clamp(9px, min(3.3cqw, 5.4cqh), 17px); color: #d4d8e0; }
-.key.small { font-size: 11px; font-size: clamp(8px, min(2.6cqw, 4.6cqh), 15px); }
+.key.mod { background: var(--key); }
+.key.glyph { font-size: clamp(11px, 4.2cqw, 19px); }
+.key.small { font-size: 11px; font-size: clamp(8px, 2.6cqw, 15px); }
 .key.down { background: var(--key-down); transform: translateY(1px); }
 .key.latched { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
 .key.locked { background: var(--accent); color: #fff; }
 .key.held { background: var(--key-down); }
 
-/* Narrow phones: tighter gaps so 11-12 keys per row still fit. */
+#kbdToggle.on { background: var(--accent); color: #fff; }
+
+/* The field that brings up the phone's keyboard: focusable but invisible. 16px
+   text stops iOS from zooming in on focus. */
+#typer {
+  position: absolute;
+  left: 0; top: 0;
+  width: 2px; height: 2px;
+  margin: 0; padding: 0; border: 0;
+  opacity: 0;
+  font-size: 16px;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Narrow phones: tighter gaps so 11 keys per row still fit. */
 @media (max-width: 360px) {
   :root { --gap: 3px; }
   #kbd { padding-left: 2px; padding-right: 2px; gap: 4px; }
 }
 
-/* Short landscape screens (phones): trackpad and keyboard side by side. */
-@media (orientation: landscape) and (max-height: 540px) {
-  #app { flex-direction: row; padding-bottom: var(--sab); }
-  #pad { margin: 6px 0 6px 6px; min-height: 0; min-width: 160px; }
-  #kbd { width: 56%; max-width: none; height: auto; align-self: stretch; padding-bottom: 6px; }
-  body.kbd-hidden #pad { margin: 6px; }
-}
-/* Very short screens (landscape with browser bars): slimmer chrome. */
+/* Short screens (landscape phones, or the native keyboard taking half the
+   screen): slimmer chrome so the trackpad keeps room. */
 @media (max-height: 420px) {
   #bar { padding: 5px; }
   .icon { height: 30px; width: 34px; font-size: 16px; }
   .pill { padding: 4px 10px 4px 8px; font-size: 12px; }
-  #kbd { gap: 4px; padding-top: 5px; }
-  .row { gap: 4px; }
+  #padButtons { height: clamp(32px, 17%, 56px); }
+  #kbd { gap: 4px; padding-top: 3px; }
+  .row { height: 32px; }
+  .row[data-fn="1"] { height: 28px; }
   #padHint { display: none; }
 }
-
+/* Landscape phone with its keyboard up: only a sliver of screen is left. */
+@media (max-height: 200px) {
+  #bar { padding: 3px; }
+  .icon { height: 26px; width: 30px; font-size: 14px; }
+  .pill { padding: 3px 8px 3px 7px; }
+  #pad { margin-top: 3px; min-height: 40px; }
+  #padButtons { height: 28px; }
+  #kbd { gap: 4px; padding-top: 3px; }
+  body.typing #kbd { padding-bottom: 3px; }
+  .row { height: 30px; }
+  .row[data-fn="1"] { height: 26px; }
+}
+@media (max-height: 120px) {
+  #pad { min-height: 30px; }
+  .row { height: 28px; }
+  .row[data-fn="1"] { height: 22px; }
+}
 /* ---------------------------------------------------------------- overlays */
 .overlay {
   position: fixed;

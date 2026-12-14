@@ -197,7 +197,10 @@ async def _serve(args, cfg: Config, store: DeviceStore, pair_name=None, offer_co
         log(green(f"'{dev['name']}' is now a trackpad and keyboard for this computer."))
         log("Tip: add boardpad to the phone's Home Screen for the full-screen app.")
 
-    srv = BoardpadServer(cfg, store, backend, log=log, on_paired=on_paired, https=https, port=port)
+    from .wifi import LowLatencyWifi
+
+    wifi = LowLatencyWifi(log=lambda m: log(dim(m)))
+    srv = BoardpadServer(cfg, store, backend, log=log, on_paired=on_paired, https=https, port=port, wifi=wifi)
     srv.ips = ips
     runner = web.AppRunner(srv.make_app(), access_log=None, handle_signals=False)
     await runner.setup()
@@ -313,6 +316,7 @@ async def _serve(args, cfg: Config, store: DeviceStore, pair_name=None, offer_co
         housekeeping.cancel()
         watcher.cancel()
         await srv.close_all()
+        wifi.set(False)
         try:
             await asyncio.wait_for(mdns.stop(), 3)
         except Exception:

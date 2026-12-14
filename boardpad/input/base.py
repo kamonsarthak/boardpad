@@ -153,6 +153,21 @@ class InputSession:
             for m in reversed(pressed):
                 self.b.key(m, False)
 
+    def type_text(self, s: str) -> None:
+        """Type a string from the phone's own keyboard (a word, an emoji, an autocorrection).
+
+        Control characters are dropped. If Ctrl/Alt/Meta is held, each character
+        goes through tap() so it becomes a shortcut instead of plain text.
+        """
+        s = "".join(ch for ch in s if ch.isprintable() or ch in "‌‍")
+        if not s:
+            return
+        if self.keys - {"shift"}:
+            for ch in s:
+                self.tap(ch)
+        else:
+            self.b.text(s)
+
     def release_all(self) -> None:
         for btn in list(self.buttons):
             try:

@@ -5,7 +5,6 @@
   const $ = (s) => document.querySelector(s);
   const now = () => performance.now();
   const LS_CREDS = 'boardpad.creds.v1';
-  const LS_KBD = 'boardpad.kbdHidden';
   const LS_SERVER = 'boardpad.server.v1'; // last known .local name, port and IPs of the computer
   const LS_NAME = 'boardpad.name';        // this phone's name on the computer
   const isStandalone = window.navigator.standalone === true ||
@@ -332,6 +331,7 @@
     return 'Can’t reach your computer. Is boardpad running (boardpad start) on the same Wi-Fi? Still trying…';
   }
   function showConnect(mode, text, isError) {
+    closeKeyboard();
     releaseEverything();
     const msg = $('#connectMsg');
     msg.textContent = text || DEFAULT_MSG[mode];
@@ -562,9 +562,16 @@
   hapticInput.tabIndex = -1;
   hapticLabel.appendChild(hapticInput);
   document.body.appendChild(hapticLabel);
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function haptic() {
-    if (!settings.haptics) return;
+    if (!settings.haptics || !isIOS) return; // the trick only works on iOS
+    const had = document.activeElement;
     try { hapticLabel.click(); } catch (e) { /* unsupported */ }
+    // Clicking the label can move focus to the switch, which would close the phone's keyboard.
+    if (had && had.id === 'typer' && document.activeElement !== had) {
+      try { had.focus({ preventScroll: true }); } catch (e) { had.focus(); }
+    }
   }
 
   // ===================================================================== modifiers
@@ -640,75 +647,69 @@
     renderKeys();
   }
 
-  // ===================================================================== keyboard layout
-  /* key def fields: k named key | ch char (sh = shifted) | mod | fn | page
-   * rep: auto-repeat  w: width  cls: extra classes  fk/fl: key/label with Fn */
-  const C = (s, sh) => ({ ch: s, sh: sh === undefined ? s.toUpperCase() : sh });
-  const S = (s) => ({ ch: s, sh: s });
-  const keyRows = [
-    { cls: 'r0', keys: [
-      { k: 'esc', l: 'esc', cls: 'special' }, { k: 'tab', l: 'tab', cls: 'special' },
-      { mod: 'ctrl', l: 'ctrl', cls: 'special' }, { mod: 'alt', l: 'alt', cls: 'special' },
-      { mod: 'meta', l: 'win', cls: 'special' }, { fn: true, l: 'fn', cls: 'special' },
-      { k: 'left', l: '←', fk: 'home', fl: 'home', rep: true, cls: 'special' },
-      { k: 'up', l: '↑', fk: 'pageup', fl: 'pg↑', rep: true, cls: 'special' },
-      { k: 'down', l: '↓', fk: 'pagedown', fl: 'pg↓', rep: true, cls: 'special' },
-      { k: 'right', l: '→', fk: 'end', fl: 'end', rep: true, cls: 'special' },
-    ] },
-    { fnRow: '0', keys: '1234567890'.split('').map((d) => S(d)) },
-    { fnRow: '1', keys: Array.from({ length: 12 }, (_, i) => ({ k: 'f' + (i + 1), l: 'F' + (i + 1), cls: 'special small' })) },
-    { page: 'abc', keys: 'qwertyuiop'.split('').map((c) => C(c)) },
-    { page: 'abc', keys: [{ spacer: 0.5 }].concat('asdfghjkl'.split('').map((c) => C(c)), [{ spacer: 0.5 }]) },
-    { page: 'abc', keys: [{ mod: 'shift', l: '⇧', w: 1.5, cls: 'special' }]
-      .concat('zxcvbnm'.split('').map((c) => C(c)),
-        [{ k: 'backspace', l: '⌫', fk: 'delete', fl: 'del', w: 1.5, rep: true, cls: 'special' }]) },
-    { page: 'sym', keys: '~!@#$%^&*()'.split('').map(S) },
-    { page: 'sym', keys: '`-_=+[]{}\\|'.split('').map(S) },
-    { page: 'sym', keys: ';:\'"<>/?'.split('').map(S).concat(
-      [{ k: 'backspace', l: '⌫', fk: 'delete', fl: 'del', w: 1.5, rep: true, cls: 'special' }]) },
-    { keys: [
-      { page: true, l: '123', w: 1.4, cls: 'special' }, S(','),
-      { k: 'space', l: 'space', w: 5, rep: true }, S('.'),
-      { k: 'enter', l: 'return', w: 1.9, rep: true, cls: 'special' },
-    ] },
-  ];
+  // ===================================================================== computer keys
+  /* A slim strip of keys the phone's own keyboard doesn't have: this computer's
+   * modifiers in its native order and labels, esc, tab and arrows. fn shows
+   * F1-F12 and turns the arrows into home/pg-up/pg-down/end.
+   * key def fields: k named key | mod | fn | rep: auto-repeat | fk/fl: key/label with fn */
+  const KEYDEFS = {
+    esc: { k: 'esc', l: 'esc' },
+    tab: { k: 'tab', l: 'tab' },
+    shift: { mod: 'shift', l: '⇧', a: 'shift' },
+    ctrl: { mod: 'ctrl', l: 'ctrl' },
+    alt: { mod: 'alt', l: 'alt' },
+    meta: { mod: 'meta', l: 'win' },
+    fn: { fn: true, l: 'fn' },
+    left: { k: 'left', l: '←', fk: 'home', fl: 'home', rep: true },
+    up: { k: 'up', l: '↑', fk: 'pageup', fl: 'pg↑', rep: true },
+    down: { k: 'down', l: '↓', fk: 'pagedown', fl: 'pg↓', rep: true },
+    right: { k: 'right', l: '→', fk: 'end', fl: 'end', rep: true },
+  };
+  // Modifier order and labels as on that computer's own keyboard.
+  const OS_KEYS = {
+    windows: { order: ['esc', 'tab', 'shift', 'ctrl', 'meta', 'alt', 'fn', 'left', 'up', 'down', 'right'],
+      labels: { ctrl: ['ctrl', 'control'], meta: ['win', 'windows'], alt: ['alt', 'alt'] } },
+    macos: { order: ['esc', 'tab', 'shift', 'fn', 'ctrl', 'alt', 'meta', 'left', 'up', 'down', 'right'],
+      labels: { ctrl: ['⌃', 'control'], alt: ['⌥', 'option'], meta: ['⌘', 'command'] } },
+    linux: { order: ['esc', 'tab', 'shift', 'ctrl', 'meta', 'alt', 'fn', 'left', 'up', 'down', 'right'],
+      labels: { ctrl: ['ctrl', 'control'], meta: ['❖', 'super'], alt: ['alt', 'alt'] } },
+  };
+  let keysOs = 'windows';
 
   const keyEls = [];
-  let symPage = false;
+  const mainKeyEls = {};
+  function makeKey(def, cls) {
+    const el = document.createElement('div');
+    el.className = 'key ' + (cls || '');
+    el.setAttribute('role', 'button');
+    el._def = def;
+    keyEls.push(el);
+    return el;
+  }
   function buildKeyboard() {
     const kbd = $('#kbd');
-    for (const row of keyRows) {
-      const r = document.createElement('div');
-      r.className = 'row ' + (row.cls || '');
-      if (row.page) r.dataset.page = row.page;
-      if (row.fnRow) r.dataset.fn = row.fnRow;
-      for (const def of row.keys) {
-        const el = document.createElement('div');
-        if (def.spacer) { el.style.flex = def.spacer + ' 1 0'; r.appendChild(el); continue; }
-        el.className = 'key ' + (def.cls || '');
-        if (def.w) el.style.setProperty('--w', def.w);
-        el._def = def;
-        r.appendChild(el);
-        keyEls.push(el);
-      }
-      kbd.appendChild(r);
+    const fRow = document.createElement('div');
+    fRow.className = 'row';
+    fRow.dataset.fn = '1';
+    for (let i = 1; i <= 12; i++) fRow.appendChild(makeKey({ k: 'f' + i, l: 'F' + i }, 'small'));
+    const main = document.createElement('div');
+    main.className = 'row main';
+    for (const name of Object.keys(KEYDEFS)) {
+      const def = Object.assign({ name }, KEYDEFS[name]);
+      mainKeyEls[name] = makeKey(def, def.mod || def.fn ? 'mod' : '');
     }
-    renderKeys();
+    kbd.append(fRow, main);
+    applyOsLabels(keysOs);
   }
 
   function renderKeys() {
-    const shift = isOn(mod.shift);
     const fnOn = isOn(fn);
     document.body.classList.toggle('fn', fnOn);
-    document.body.classList.toggle('page-sym', symPage);
     for (const el of keyEls) {
       const d = el._def;
-      let label;
-      if (d.ch !== undefined) label = shift ? d.sh : d.ch;
-      else if (d.page) label = symPage ? 'ABC' : '123';
-      else if (fnOn && d.fl) label = d.fl;
-      else label = d.osl || d.l;
+      const label = fnOn && d.fl ? d.fl : (d.osl || d.l);
       if (el.textContent !== label) el.textContent = label;
+      el.setAttribute('aria-label', fnOn && d.fk ? d.fk : (d.osa || d.a || d.k || d.mod || 'fn'));
       const s = d.mod ? mod[d.mod] : d.fn ? fn : null;
       if (s) {
         el.classList.toggle('held', s.held > 0);
@@ -719,32 +720,28 @@
   }
 
   function applyOsLabels(os) {
-    const labels = os === 'macos' ? { meta: '⌘', alt: '⌥', ctrl: '⌃' }
-      : os === 'windows' ? { meta: 'win', alt: 'alt', ctrl: 'ctrl' }
-        : { meta: '❖', alt: 'alt', ctrl: 'ctrl' };
-    for (const el of keyEls) if (el._def.mod && labels[el._def.mod]) el._def.osl = labels[el._def.mod];
+    keysOs = OS_KEYS[os] ? os : 'windows';
+    const spec = OS_KEYS[keysOs];
+    const main = $('#kbd .row.main');
+    for (const name of spec.order) {
+      const el = mainKeyEls[name];
+      const lab = spec.labels[name];
+      el._def.osl = lab ? lab[0] : null;
+      el._def.osa = lab ? lab[1] : null;
+      el.classList.toggle('glyph', [...(el._def.osl || el._def.l)].length === 1 && !el._def.k); // ⇧ ⌃ ⌥ ⌘ ❖
+      main.appendChild(el); // (re)orders the strip
+    }
+    document.body.dataset.os = keysOs;
     renderKeys();
   }
 
-  /** Send one key press; returns the message so key-repeat can resend it. */
+  /** Send one strip key press; returns the message so key-repeat can resend it. */
   function pressKey(d) {
     for (const m of MODS) if (mod[m].held > 0) mod[m].used = true; // a chord, not a lone modifier tap
     if (fn.held > 0) fn.used = true;
-    const fnOn = isOn(fn);
-    const name = fnOn && d.fk ? d.fk : d.k;
-    let msg;
-    if (d.ch !== undefined) {
-      const command = ['ctrl', 'alt', 'meta'].some((m) => isOn(mod[m]));
-      if (!command) {
-        msg = ['k', isOn(mod.shift) ? d.sh : d.ch, []];
-      } else {
-        engageHeld();
-        msg = ['k', d.ch, latchedMods()];
-      }
-    } else {
-      engageHeld();
-      msg = ['k', name, latchedMods()];
-    }
+    const name = isOn(fn) && d.fk ? d.fk : d.k;
+    engageHeld();
+    const msg = ['k', name, latchedMods()];
     send(msg);
     consumeLatched();
     return msg;
@@ -759,7 +756,6 @@
     haptic();
     if (d.mod) { modDown(d.mod); return; }
     if (d.fn) { fnDown(); return; }
-    if (d.page) { symPage = !symPage; renderKeys(); return; }
     if (!connected) { flashOffline(); }
     const msg = pressKey(d);
     if (d.rep) {
@@ -829,7 +825,8 @@
     const gain = settings.sensitivity *
       (1 + settings.acceleration * Math.min(Math.max(pad.speed - 0.12, 0) * 1.25, 4));
     const mx = Math.round(dx * gain * 100) / 100, my = Math.round(dy * gain * 100) / 100;
-    if (mx || my) send(['m', mx, my]);
+    // The send time lets the computer tell Wi-Fi hiccups apart and smooth them over.
+    if (mx || my) send(['m', mx, my, Math.round(now() * 10) / 10]);
   }
 
   function emitScroll(dx, dy) {
@@ -873,6 +870,7 @@
     $('#padHint').classList.add('faded');
     const tm = now();
     if (pad.touches.size === 0) {
+      padRect = null; // re-read once per gesture (rotation, keyboard, browser bars)
       let second = false;
       const pc = pad.pending;
       if (pc) {
@@ -974,9 +972,12 @@
     moveDot(p);
     return d;
   }
+  /* The trackpad's position is read once per gesture, not on every move: reading
+   * layout right after moving a dot forces the browser to lay out the page again. */
+  let padRect = null;
   function moveDot(p) {
-    const r = padEl.getBoundingClientRect();
-    p.dot.style.transform = 'translate(' + (p.x - r.left) + 'px,' + (p.y - r.top) + 'px)';
+    if (!padRect) padRect = padEl.getBoundingClientRect();
+    p.dot.style.transform = 'translate(' + (p.x - padRect.left) + 'px,' + (p.y - padRect.top) + 'px)';
   }
   function removeDot(p) { if (p.dot) p.dot.remove(); }
 
@@ -1092,7 +1093,7 @@
     document.addEventListener(ev, (e) => { if (!inOverlay(e.target)) e.preventDefault(); }, { passive: false });
   }
   document.addEventListener('selectstart', (e) => {
-    if (!(e.target.closest && e.target.closest('input'))) e.preventDefault();
+    if (!(e.target.closest && e.target.closest('input, textarea'))) e.preventDefault();
   });
 
   function resetInputState() {
@@ -1153,7 +1154,7 @@
   for (const k of CHECKS) {
     $('#s_' + k).addEventListener('change', (e) => { settings[k] = e.target.checked; queueSave(k, settings[k]); });
   }
-  $('#gear').addEventListener('click', () => { releaseEverything(); renderSettings(); show('#settings'); });
+  $('#gear').addEventListener('click', () => { closeKeyboard(); releaseEverything(); renderSettings(); show('#settings'); });
   $('#settingsClose').addEventListener('click', () => hide('#settings'));
   $('#unpair').addEventListener('click', () => {
     if (!window.confirm('Unpair this phone? To use it again you will need a code from boardpad start.')) return;
@@ -1162,16 +1163,141 @@
     hide('#settings');
     setTimeout(() => { if (ws) { const w = ws; ws = null; w.close(); } connected = false; showConnect('choices', 'This phone is unpaired.'); setStatus('bad', 'Not paired'); }, 150);
   });
-  function setKbdHidden(h) {
-    document.body.classList.toggle('kbd-hidden', h);
-    try { localStorage.setItem(LS_KBD, h ? '1' : '0'); } catch (e) { /* ignore */ }
+
+  // ===================================================================== the phone's own keyboard
+  /* An invisible text field brings up the phone's native keyboard. Whatever the
+   * keyboard does to the field (keys, swipe words, autocorrect, emoji, IME
+   * composition) is diffed against what was there before and replayed on the
+   * computer as backspaces plus typed text. The field always starts with some
+   * spaces, so backspace has something to delete even when "empty". */
+  const typer = $('#typer');
+  const PAD_TEXT = ' '.repeat(16);
+  const SMART = { '‘': "'", '’': "'", '“': '"', '”': '"' }; // iOS smart punctuation -> what a keyboard types
+  const HW_KEYS = {
+    Escape: 'esc', Tab: 'tab', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+    Home: 'home', End: 'end', PageUp: 'pageup', PageDown: 'pagedown', Delete: 'delete', Insert: 'insert',
+  };
+  const segmenter = window.Intl && Intl.Segmenter ? new Intl.Segmenter() : null;
+  const graphemes = (s) => (segmenter ? Array.from(segmenter.segment(s)).length : Array.from(s).length);
+  let typed = PAD_TEXT, composing = false;
+
+  /* What changed between two versions of the field: the removed and the added text. */
+  function textDiff(a, b) {
+    const n = Math.min(a.length, b.length);
+    let p = 0;
+    while (p < n && a.charCodeAt(p) === b.charCodeAt(p)) p++;
+    if (p > 0 && /[\uD800-\uDBFF]/.test(a[p - 1])) p--; // never split a surrogate pair
+    let s = 0;
+    while (s < n - p && a.charCodeAt(a.length - 1 - s) === b.charCodeAt(b.length - 1 - s)) s++;
+    if (s > 0 && /[\uDC00-\uDFFF]/.test(a[a.length - s])) s--;
+    return { removed: a.slice(p, a.length - s), added: b.slice(p, b.length - s) };
   }
-  $('#kbdToggle').addEventListener('click', () => setKbdHidden(!document.body.classList.contains('kbd-hidden')));
+
+  function sendNamed(name) {
+    engageHeld();
+    send(['k', name, latchedMods()]);
+  }
+
+  /** Replay an edit of the field on the computer, with the strip's modifiers applied. */
+  function typeOnComputer(deletes, added) {
+    if (!connected) flashOffline();
+    for (const m of MODS) if (mod[m].held > 0) mod[m].used = true;
+    if (fn.held > 0) fn.used = true;
+    const fnOn = isOn(fn);
+    for (let i = 0; i < deletes; i++) sendNamed(fnOn ? 'delete' : 'backspace');
+    if (SMART[added]) added = SMART[added];
+    const command = ['ctrl', 'alt', 'meta'].some((m) => isOn(mod[m]));
+    const shift = isOn(mod.shift);
+    let buf = '';
+    const flush = () => { if (buf) send(['t', buf]); buf = ''; };
+    for (const c of added) {
+      const named = c === '\n' || c === '\r' ? 'enter' : c === '\t' ? 'tab' : command && c === ' ' ? 'space' : null;
+      if (named) { flush(); sendNamed(named); continue; }
+      if (c < ' ' || c === '\x7f') continue;
+      if (command) {
+        // ctrl/alt/cmd + character = a shortcut: send the key, adding shift for capitals
+        engageHeld();
+        const lo = c.toLowerCase();
+        const extra = latchedMods();
+        const addShift = lo !== c && !extra.includes('shift') && !mod.shift.engaged;
+        send(['k', lo, addShift ? extra.concat('shift') : extra]);
+      } else {
+        const up = c.toUpperCase();
+        buf += shift && up.length === c.length ? up : c;
+      }
+    }
+    flush();
+    consumeLatched();
+  }
+
+  function resetTyper() {
+    typed = PAD_TEXT;
+    if (typer.value !== PAD_TEXT) typer.value = PAD_TEXT;
+    try { typer.setSelectionRange(PAD_TEXT.length, PAD_TEXT.length); } catch (e) { /* not focused */ }
+  }
+  function syncTyper() {
+    const v = typer.value;
+    if (v !== typed) {
+      const { removed, added } = textDiff(typed, v);
+      typed = v;
+      if (removed || added) typeOnComputer(graphemes(removed), added);
+    }
+    // Keep the field short, but never touch it mid-composition (Android keyboards, CJK input).
+    if (!composing) resetTyper();
+  }
+  typer.addEventListener('input', syncTyper);
+  typer.addEventListener('compositionstart', () => { composing = true; });
+  typer.addEventListener('compositionend', () => {
+    composing = false;
+    setTimeout(() => { if (!composing) syncTyper(); }, 0); // some browsers send the last input after this
+  });
+
+  // A hardware keyboard paired with the phone/tablet: keys that never reach the field.
+  typer.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
+    const chord = e.ctrlKey || e.altKey || e.metaKey;
+    let name = HW_KEYS[e.key] || (/^F([1-9]|1[0-2])$/.test(e.key) ? e.key.toLowerCase() : null);
+    if (!name && (chord || e.shiftKey) && (e.key === 'Enter' || e.key === 'Backspace')) name = e.key.toLowerCase();
+    if (!name && chord) {
+      const m = /^(?:Key([A-Z])|Digit(\d))$/.exec(e.code || '');
+      name = m ? (m[1] || m[2]).toLowerCase() : (e.key.length === 1 ? e.key.toLowerCase() : null);
+    }
+    if (!name) return;
+    e.preventDefault();
+    for (const m of MODS) if (mod[m].held > 0) mod[m].used = true;
+    if (fn.held > 0) fn.used = true;
+    engageHeld();
+    const mods = latchedMods();
+    const hw = { shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey };
+    for (const m of MODS) if (hw[m] && !mods.includes(m) && !mod[m].engaged) mods.push(m);
+    send(['k', name === 'backspace' && isOn(fn) ? 'delete' : name, mods]);
+    consumeLatched();
+  });
+
+  const keyboardOpen = () => document.activeElement === typer;
+  function openKeyboard() {
+    resetTyper();
+    try { typer.focus({ preventScroll: true }); } catch (e) { typer.focus(); }
+    resetTyper();
+  }
+  function closeKeyboard() { if (keyboardOpen()) typer.blur(); }
+  function onKeyboardChange() {
+    const open = keyboardOpen();
+    document.body.classList.toggle('typing', open);
+    $('#kbdToggle').classList.toggle('on', open);
+    $('#kbdToggle').setAttribute('aria-pressed', open ? 'true' : 'false');
+    fitViewport();
+    setTimeout(fitViewport, 300); // the keyboard animates in/out
+  }
+  typer.addEventListener('focus', onKeyboardChange);
+  typer.addEventListener('blur', () => { if (composing) { composing = false; syncTyper(); } onKeyboardChange(); });
+  // Keep the field focused when the toggle is pressed (Android moves focus to buttons).
+  $('#kbdToggle').addEventListener('mousedown', (e) => e.preventDefault());
+  $('#kbdToggle').addEventListener('click', () => { if (keyboardOpen()) closeKeyboard(); else openKeyboard(); });
 
   // ===================================================================== start
   async function boot() {
     buildKeyboard();
-    try { setKbdHidden(localStorage.getItem(LS_KBD) === '1'); } catch (e) { /* ignore */ }
     const code = hashParams.get('p');
     const isNew = hashParams.get('new') === '1';
     creds = loadCreds();
@@ -1213,7 +1339,7 @@
   });
 
   // test hook (harmless in production)
-  window.__boardpad = { state: () => ({ connected, paired: !!creds, settings, mods: mod, fn, page: symPage ? 'sym' : 'abc' }) };
+  window.__boardpad = { state: () => ({ connected, paired: !!creds, settings, mods: mod, fn, keyboard: keyboardOpen(), os: keysOs }) };
 
   boot();
 })();

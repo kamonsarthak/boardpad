@@ -19,12 +19,15 @@ from .crypto import HandshakeError, PAIR_CODE_LEN, b64d, b64e, new_pairing_code,
 from .input import BUTTONS, MODIFIERS, InputBackend, InputSession
 from .netutil import host_is_allowed, is_lan_address, split_host_port
 from .platform_info import detect_os
+from .smoothing import MotionSmoother
 
 HANDSHAKE_TIMEOUT = 6.0
 IDLE_TIMEOUT = 20.0  # the phone pings every 2 s
 MAX_PAIR_FAILURES = 5
 RATE_WINDOW, RATE_MAX_FAILURES = 60.0, 10
 MAX_PENDING = 16
+HICCUP_REPORT_S = 60.0  # how often Wi-Fi hiccups are summarized in the terminal
+MAX_TEXT = 2000  # characters in one "t" (typed text) message, e.g. a paste
 
 # close codes understood by the phone app
 CLOSE_BAD_REQUEST = 4000
@@ -105,10 +108,34 @@ class Session:
         self.lock = asyncio.Lock()
         self.inject_error_logged = False
         self.settings = None
+        self.motion = MotionSmoother(self.input.move)
+        self._motion_task = None
 
     @property
     def id(self):
         return self.device["id"]
+
+    def move(self, dx, dy, t=None):
+        """Pointer motion, smoothed over Wi-Fi hiccups (see smoothing.py)."""
+        self.motion.move(dx, dy, t)
+        if self.motion.replaying and (self._motion_task is None or self._motion_task.done()):
+            self._motion_task = asyncio.ensure_future(self._replay())
+
+    async def _replay(self):
+        while True:
+            try:
+                wait = self.motion.pump()
+            except Exception:  # injection failure (e.g. an elevated window): drop the backlog
+                self.motion.clear()
+                return
+            if wait is None:
+                return
+            await asyncio.sleep(max(wait, 1.0) / 1000.0)
+
+    def stop_motion(self):
+        self.motion.clear()
+        if self._motion_task is not None:
+            self._motion_task.cancel()
 
     async def send(self, obj):
         async with self.lock:
@@ -135,7 +162,7 @@ def _num(v, lim=5000.0) -> float:
 class BoardpadServer:
     def __init__(self, config: Config, store: DeviceStore, backend: InputBackend, *,
                  pairing: PairingWindow = None, log=print, on_paired=None, https: bool = False,
-                 port: int = None):
+                 port: int = None, wifi=None):
         self.config = config
         self.store = store
         self.backend = backend
@@ -151,6 +178,12 @@ class BoardpadServer:
         self._static = static_dir()
         self._ca_der = None
         self.ips: list = []  # LAN addresses, kept current by the CLI
+        self.wifi = wifi  # LowLatencyWifi, held while a phone is connected
+        self._hiccup_report_at = time.monotonic()
+
+    def _sync_wifi(self):
+        if self.wifi is not None:
+            self.wifi.set(bool(self.sessions))
 
     # ---------------------------------------------------------------- app
     def make_app(self) -> web.Application:
@@ -276,9 +309,11 @@ class BoardpadServer:
         try:
             await self._session_loop(session)
         finally:
+            session.stop_motion()
             session.input.release_all()
             if self.sessions.get(session.id) is session:
                 del self.sessions[session.id]
+            self._sync_wifi()
             self.log(f"'{session.device['name']}' disconnected")
         return ws
 
@@ -361,9 +396,11 @@ class BoardpadServer:
 
         old = self.sessions.get(device["id"])
         if old is not None:
+            old.stop_motion()
             old.input.release_all()
             _close_soon(old.ws, CLOSE_REPLACED, b"connected elsewhere")
         self.sessions[device["id"]] = session
+        self._sync_wifi()
         self.store.touch(device["id"], ip)
         info = self.server_info(device)
         session.settings = info["settings"]
@@ -398,8 +435,11 @@ class BoardpadServer:
         t = m[0]
         inp = s.input
         if t == "m":
-            inp.move(_num(m[1]), _num(m[2]))
-        elif t == "s":
+            s.move(_num(m[1]), _num(m[2]), m[3] if len(m) > 3 else None)
+            return
+        if t != "p":
+            s.motion.flush()  # clicks, keys and scrolls land where the pointer was sent
+        if t == "s":
             inp.scroll(_num(m[1], 20000), _num(m[2], 20000))
         elif t == "c":
             btn = m[1]
@@ -417,6 +457,11 @@ class BoardpadServer:
             if not isinstance(key, str):
                 raise ValueError("key")
             inp.tap(key, [x for x in mods if x in MODIFIERS])
+        elif t == "t":  # text typed on the phone's own keyboard
+            text = m[1]
+            if not isinstance(text, str) or not 0 < len(text) <= MAX_TEXT:
+                raise ValueError("text")
+            inp.type_text(text)
         elif t in ("kd", "ku"):
             inp.modifier(m[1], t == "kd")
         elif t == "p":
@@ -454,13 +499,23 @@ class BoardpadServer:
                             pass
                 if self.store.get(s.id) is None:
                     self.log(f"'{s.device['name']}' was removed: disconnecting it")
+                    s.stop_motion()
                     s.input.release_all()
                     del self.sessions[s.id]
                     _close_soon(s.ws, CLOSE_UNAUTHORIZED, b"removed")
                 elif now - s.last_rx > IDLE_TIMEOUT:
+                    s.stop_motion()
                     s.input.release_all()
                     del self.sessions[s.id]
                     _close_soon(s.ws, 1001, b"idle")
+            self._sync_wifi()
+            if now - self._hiccup_report_at >= HICCUP_REPORT_S:
+                self._hiccup_report_at = now
+                for s in self.sessions.values():
+                    n, worst = s.motion.take_stats()
+                    if n:
+                        self.log(f"Wi-Fi hiccups from '{s.device['name']}': {n} in the last minute, up to "
+                                 f"{worst:.0f} ms late (smoothed over)")
             pw = self.pairing
             if pw and not pw.active and not pw.used and not pw.announced_end:
                 pw.announced_end = True
@@ -471,5 +526,6 @@ class BoardpadServer:
 
     async def close_all(self):
         for s in list(self.sessions.values()):
+            s.stop_motion()
             s.input.release_all()
             await s.ws.close(code=1001, message=b"server stopping")

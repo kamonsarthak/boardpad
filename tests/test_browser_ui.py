@@ -174,58 +174,111 @@ def test_phone_ui_end_to_end(tmp_path, run):
         assert scrolls and sum(x[2] for x in scrolls) < -150, scrolls
         assert not [x for x in ev(h) if x[0] in ("click", "move")]
 
-        # ---- keyboard: letters, shift (one-shot), ctrl chord, symbols page, fn layer
+        # ---- the strip of computer keys: this computer's modifiers in its own order
+        labels = await page.evaluate("[...document.querySelectorAll('#kbd .row.main .key')].map(k => k.textContent)")
+        assert labels == ["esc", "tab", "⇧", "ctrl", "win", "alt", "fn", "←", "↑", "↓", "→"], labels
+        strip = await page.evaluate("(() => { const r = document.querySelector('#kbd').getBoundingClientRect();"
+                                    " return [r.top, r.height]; })()")
+        assert strip[0] > box[1] + box[3] - 1 and strip[1] < 80, strip  # right under the trackpad, slim
+
+        # ---- ⌨ brings up the phone's own keyboard; what it types goes to the computer
+        await page.tap("#kbdToggle")
+        await page.wait_for_function("window.__boardpad.state().keyboard")
+        assert await page.evaluate("document.activeElement.id") == "typer"
         h.backend.events.clear()
-        await f.tap(*await key(page, "q"))
-        await f.tap(*await key(page, "⇧"))
-        await f.tap(*await key(page, "A"))  # labels are upper-case while shift is on
-        await f.tap(*await key(page, "b"))  # shift was one-shot
+        await page.keyboard.type("hi")
+        await page.keyboard.press("Enter")
+        await page.keyboard.press("Backspace")
+        await page.keyboard.press("Backspace")  # the field never runs out of things to delete
+        assert await h.wait_for(lambda: ev(h).count(("key", "backspace", False)) == 2)
+        assert ev(h) == [("text", "h"), ("text", "i"),
+                         ("key", "enter", True), ("key", "enter", False),
+                         ("key", "backspace", True), ("key", "backspace", False),
+                         ("key", "backspace", True), ("key", "backspace", False)], ev(h)
+
+        # whole words (swipe typing / suggestions), emoji, IME composition and autocorrect
+        h.backend.events.clear()
+        await cdp.send("Input.insertText", {"text": "hello "})
+        await cdp.send("Input.insertText", {"text": "👍🏽"})
+        for part in ("t", "te", "teh"):
+            await cdp.send("Input.imeSetComposition", {"text": part, "selectionStart": len(part), "selectionEnd": len(part)})
+        await cdp.send("Input.insertText", {"text": "the"})  # the keyboard corrects the word as it commits it
+        await page.keyboard.press("Backspace")
+        await page.keyboard.press("Backspace")
+        assert await h.wait_for(lambda: ev(h).count(("key", "backspace", False)) == 4)
+        assert ev(h) == [("text", "hello "), ("text", "👍🏽"),
+                         ("text", "t"), ("text", "e"), ("text", "h"),
+                         ("key", "backspace", True), ("key", "backspace", False),
+                         ("key", "backspace", True), ("key", "backspace", False),
+                         ("text", "he"),
+                         ("key", "backspace", True), ("key", "backspace", False),
+                         ("key", "backspace", True), ("key", "backspace", False)], ev(h)
+        assert len(await page.input_value("#typer")) <= 16  # the field is kept short
+
+        # strip modifiers apply to native typing: ctrl (one-shot) + c, shift + a, fn + arrows / backspace
+        h.backend.events.clear()
         await f.tap(*await key(page, "ctrl"))
-        await f.tap(*await key(page, "c"))
-        await f.tap(*await key(page, "123"))
-        await f.tap(*await key(page, "!"))
-        await f.tap(*await key(page, "ABC"))
+        await page.keyboard.type("c")
+        await page.keyboard.type("v")  # ctrl was one-shot
+        await f.tap(*await key(page, "⇧"))
+        await page.keyboard.type("a")
         await f.tap(*await key(page, "fn"))
+        assert await page.evaluate("document.querySelector('#kbd .row[data-fn=\"1\"]').offsetParent !== null")
         await f.tap(*await key(page, "home"))
-        await f.tap(*await key(page, "space"))
-        await f.tap(*await key(page, "return"))
-        assert await h.wait_for(lambda: ev(h).count(("key", "enter", True)) == 1)
+        assert not await page.evaluate("window.__boardpad.state().fn.state !== 'off'")  # fn was one-shot
+        await f.tap(*await key(page, "fn"))
+        await f.tap(*await key(page, "F5"))
+        await f.tap(*await key(page, "esc"))
+        await f.tap(*await key(page, "fn"))
+        await page.keyboard.press("Backspace")  # fn + backspace = forward delete
+        await f.tap(*await key(page, "tab"))
+        assert await h.wait_for(lambda: ("key", "tab", False) in ev(h))
         assert ev(h) == [
-            ("text", "q"), ("text", "A"), ("text", "b"),
             ("key", "ctrl", True), ("key", "c", True), ("key", "c", False), ("key", "ctrl", False),
-            ("text", "!"),
+            ("text", "v"), ("text", "A"),
             ("key", "home", True), ("key", "home", False),
-            ("key", "space", True), ("key", "space", False),
-            ("key", "enter", True), ("key", "enter", False),
+            ("key", "f5", True), ("key", "f5", False),
+            ("key", "esc", True), ("key", "esc", False),
+            ("key", "delete", True), ("key", "delete", False),
+            ("key", "tab", True), ("key", "tab", False),
         ], ev(h)
+        assert await page.evaluate("window.__boardpad.state().keyboard")  # strip taps keep the keyboard up
 
         # ---- double-tap shift = caps lock
         h.backend.events.clear()
         sx, sy = await key(page, "⇧")
         await f.tap(sx, sy)
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.02)
         await f.tap(sx, sy)
-        await f.tap(*await key(page, "X"))
-        await f.tap(*await key(page, "Y"))
+        assert await page.evaluate("window.__boardpad.state().mods.shift.state") == "locked"
+        await page.keyboard.type("xy")
         await f.tap(sx, sy)  # off again
-        await f.tap(*await key(page, "z"))
+        await page.keyboard.type("z")
         assert await h.wait_for(lambda: ("text", "z") in ev(h))
         assert ev(h) == [("text", "X"), ("text", "Y"), ("text", "z")]
 
-        # ---- backspace auto-repeat while held
+        # ---- a hardware keyboard on the phone/tablet: arrows, esc, shortcuts
         h.backend.events.clear()
-        bx, by = await key(page, "⌫")
+        await page.keyboard.press("ArrowLeft")
+        await page.keyboard.press("Control+a")
+        assert await h.wait_for(lambda: ("key", "ctrl", False) in ev(h))
+        assert ev(h) == [("key", "left", True), ("key", "left", False),
+                         ("key", "ctrl", True), ("key", "a", True), ("key", "a", False), ("key", "ctrl", False)], ev(h)
+
+        # ---- arrow auto-repeat while held
+        h.backend.events.clear()
+        bx, by = await key(page, "←")
         await f.down(3, bx, by)
         await asyncio.sleep(0.8)
         await f.up(3)
-        n = ev(h).count(("key", "backspace", True))
+        n = ev(h).count(("key", "left", True))
         assert n >= 4, n
         await asyncio.sleep(0.2)
-        assert ev(h).count(("key", "backspace", True)) == n  # stopped on release
+        assert ev(h).count(("key", "left", True)) == n  # stopped on release
 
-        # ---- multitouch: trackpad finger moving while another finger types
+        # ---- multitouch: trackpad finger moving while another finger taps a key
         h.backend.events.clear()
-        kx, ky = await key(page, "k")
+        kx, ky = await key(page, "tab")
         await f.down(1, cx - 50, cy)
         await f.move(1, cx - 40, cy + 2)
         await f.tap(kx, ky, i=4)
@@ -234,8 +287,9 @@ def test_phone_ui_end_to_end(tmp_path, run):
         await f.up(1)
         await asyncio.sleep(0.35)
         e = ev(h)
-        assert ("text", "k") in e and sum(x[1] for x in e if x[0] == "move") > 40, e
+        assert ("key", "tab", True) in e and sum(x[1] for x in e if x[0] == "move") > 40, e
         assert not [x for x in e if x[0] == "click"]
+        assert await page.evaluate("window.__boardpad.state().keyboard")  # the trackpad doesn't close it
 
         # ---- shift held on the keyboard + tap on the trackpad = shift-click
         h.backend.events.clear()
@@ -248,6 +302,9 @@ def test_phone_ui_end_to_end(tmp_path, run):
         assert ev(h) == [("key", "shift", True), ("click", "left", 1), ("key", "shift", False)], ev(h)
         st = await page.evaluate("window.__boardpad.state().mods.shift.state")
         assert st == "off"  # used as a held modifier, so it must not latch
+
+        await page.tap("#kbdToggle")
+        await page.wait_for_function("!window.__boardpad.state().keyboard")
 
         # ---- Left / Right buttons inside the trackpad
         def center(sel):
@@ -314,11 +371,24 @@ def test_phone_ui_end_to_end(tmp_path, run):
         assert saved["sensitivity"] == 3.2 and saved["natural_scroll"] is False, saved
         await page.click("#settingsClose")
 
-        # ---- automatic reconnect when the connection drops
+        # ---- automatic reconnect when the connection drops (and a Mac gets Mac keys)
+        h.srv.os_name = "macos"
         old = h.srv.sessions[dev_id]
         await old.ws.close()
         assert await h.wait_for(lambda: dev_id in h.srv.sessions and h.srv.sessions[dev_id] is not old, 5)
         await page.wait_for_function("window.__boardpad.state().connected", timeout=5000)
+        await page.wait_for_function("window.__boardpad.state().os === 'macos'", timeout=5000)
+        labels = await page.evaluate("[...document.querySelectorAll('#kbd .row.main .key')].map(k => k.textContent)")
+        assert labels == ["esc", "tab", "⇧", "fn", "⌃", "⌥", "⌘", "←", "↑", "↓", "→"], labels
+        h.backend.events.clear()
+        cmd = await key(page, "⌘")
+        await f.down(7, *cmd)  # hold ⌘ on the strip and type on the phone's keyboard
+        await page.focus("#typer")
+        await page.keyboard.type("s")
+        await f.up(7)
+        assert await h.wait_for(lambda: ("key", "meta", False) in ev(h))
+        assert ev(h) == [("key", "meta", True), ("key", "s", True), ("key", "s", False), ("key", "meta", False)], ev(h)
+        await page.evaluate("document.querySelector('#typer').blur()")
 
         # ---- ...and when the computer goes away and comes back
         await h.stop_site()

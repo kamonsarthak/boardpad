@@ -51,16 +51,25 @@ While the server runs, **press Enter in the terminal for a new code**.
 
 ## Using it
 
-**Layout:** the screen adjusts itself to any phone or tablet, portrait or landscape, including notches, rounded corners, the home indicator and browser bars. Phones in landscape put the trackpad and keyboard side by side. The page never scrolls or zooms.
+**Layout:** the trackpad fills the screen, with a slim strip of computer keys under it. When you type, your phone's own keyboard opens below the strip, so the order is trackpad, computer keys, phone keyboard. The screen adjusts itself to any phone or tablet, portrait or landscape, including notches, rounded corners, the home indicator, browser bars and the phone's keyboard. The page never scrolls or zooms.
 
 **Trackpad:** one finger moves · tap = left click · double tap = double click · **double-tap and hold** = drag · two-finger tap = right click · two-finger drag = scroll (with inertia) · three-finger tap = middle click.
 
 **Left / Right buttons** along the bottom edge of the trackpad work like laptop buttons. Tap to click, or **hold Left and move another finger** to drag. A finger on a button never moves the cursor, and taps on the trackpad are ignored while a button is held.
 
-**Keyboard:** letters, numbers, `123` for symbols, `fn` for F1–F12 and Home/End/PgUp/PgDn/Delete. Backspace, arrows, space and return repeat while held.
-- **Modifiers** (shift, ctrl, alt, win/⌘): *tap* = applies to the next key or click · *double-tap* = lock · *hold* = held while your finger stays down, so you can hold alt and tap tab, or hold shift and click.
+**Keyboard:** tap **⌨** to bring up your phone's own keyboard (tap it again to close it). Everything it types goes to the computer: letters, symbols, emoji, swipe typing, suggestions, autocorrections and other languages' input methods. Backspace and return work as usual. A hardware keyboard paired with the phone or tablet works too, including arrows, esc and shortcuts.
+
+**Computer keys:** the strip between the trackpad and the phone's keyboard holds the keys a phone keyboard doesn't have, laid out like the computer's own keyboard:
+- Windows: `esc` `tab` `⇧` `ctrl` `win` `alt` `fn` and the arrows.
+- Mac: `esc` `tab` `⇧` `fn` `⌃` control `⌥` option `⌘` command and the arrows.
+- Linux: like Windows, with `❖` for the Super key.
+
+How the keys behave:
+- **Modifiers** (shift, ctrl, alt, win/⌘): *tap* = applies to the next key, letter or click · *double-tap* = lock · *hold* = held while your finger stays down, so you can hold ⌘ and type `c` on the phone's keyboard, hold alt and tap tab, or hold shift and click.
 - A *long press* on win/⌘ or alt by itself sends that key alone.
-- Trackpad and keyboard work at the same time with several fingers.
+- **fn** shows a row of F1–F12, turns the arrows into Home / PgUp / PgDn / End, and turns the phone keyboard's backspace into Delete.
+- The arrows repeat while held.
+- The trackpad and the keys work at the same time with several fingers.
 
 **⚙ Settings:** pointer speed, acceleration, scroll speed, natural scrolling, inertia, tap-to-click and haptic ticks (iOS 18+). They are stored on the computer, per phone.
 
@@ -155,6 +164,12 @@ None of these live in the repository.
 - **"Wrong code" / "code disabled" / "expired":** press Enter in the boardpad terminal for a new code.
 - **The Home Screen icon stopped working after a router or IP change:** start boardpad, open the app or the browser, and use Enter code. Then add the new address to the Home Screen again (see above).
 - **Scan QR says "No QR code found":** hold the phone closer, straight on, and avoid glare. Or use Enter code.
+- **The cursor sometimes freezes for a moment, then catches up.** That is Wi-Fi holding packets back briefly. boardpad already works around it:
+  - On Windows, it puts Wi-Fi in *media streaming mode* while a phone is connected (no background network scans, the same thing game-streaming apps do). Windows turns this off again when boardpad stops.
+  - Movement that arrives late is replayed smoothly instead of as one jump. This adds at most 50 ms, and only right after a hiccup.
+  - The terminal says when it happens: *Wi-Fi hiccups from 'iPhone': 3 in the last minute, up to 140 ms late*.
+
+  If you still see it often: on battery, Windows saves power on Wi-Fi (*Edit power plan › Change advanced power settings › Wireless Adapter Settings › Power Saving Mode › On battery: Maximum Performance*). Use 5 GHz Wi-Fi rather than 2.4 GHz, and a Bluetooth headset or mouse on the laptop can also cause it.
 - **Port busy:** `boardpad start --port 8780` (remembered).
 - **Nothing happens on macOS:** grant Accessibility (see above) and restart the terminal.
 - **Admin windows ignore input (Windows):** run boardpad from an Administrator terminal.

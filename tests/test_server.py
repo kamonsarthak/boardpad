@@ -55,6 +55,9 @@ def test_pairing_then_input_then_code_is_single_use(tmp_path, run):
             await ws.send_bytes(ch.seal(["c", "left", 1]))
             await ws.send_bytes(ch.seal(["k", "H", []]))
             await ws.send_bytes(ch.seal(["k", "c", ["ctrl"]]))
+            await ws.send_bytes(ch.seal(["t", "héllo 👍"]))  # from the phone's own keyboard
+            await ws.send_bytes(ch.seal(["t", "x" * 5000]))  # too long: ignored
+            await ws.send_bytes(ch.seal(["t", 42]))  # malformed: ignored
             await ws.send_bytes(ch.seal(["s", 0, -240]))
             await ws.send_bytes(ch.seal(["p", 123.4]))
             pong = ch.open((await ws.receive()).data)
@@ -62,6 +65,7 @@ def test_pairing_then_input_then_code_is_single_use(tmp_path, run):
             assert h.backend.events == [
                 ("move", 3, -1), ("click", "left", 1), ("text", "H"),
                 ("key", "ctrl", True), ("key", "c", True), ("key", "c", False), ("key", "ctrl", False),
+                ("text", "héllo 👍"),
                 ("scroll", 0, -240),
             ]
             # settings round trip, clamped server-side
@@ -240,3 +244,18 @@ def test_name_hint_replaces_same_phone(tmp_path):
     assert srv._name_for("tablet", "iPad · iOS 18.1") == "iPad"     # unknown hint: model name
     assert srv._name_for(None, "") == "phone 2"
     assert srv._name_for("x" * 99, "Android phone") == "Android phone"
+
+
+def test_late_motion_is_smoothed_but_clicks_land_after_it(tmp_path, run):
+    async def go():
+        async with Harness(tmp_path) as h:
+            ws, ch, creds = await h.pair()
+            await ws.send_bytes(ch.seal(["m", 1, 0, 10000.0]))  # on time: sets the baseline
+            await ws.send_bytes(ch.seal(["m", 2, 0, 9800.0]))   # stamped 200 ms "earlier": arrived late
+            await ws.send_bytes(ch.seal(["m", 3, 0, 9816.0]))
+            await ws.send_bytes(ch.seal(["c", "left", 1]))
+            assert await h.wait_for(lambda: ("click", "left", 1) in h.backend.events)
+            assert h.backend.events == [("move", 1, 0), ("move", 2, 0), ("move", 3, 0), ("click", "left", 1)]
+            await ws.close()
+
+    run(go())

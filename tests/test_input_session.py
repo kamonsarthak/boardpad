@@ -85,3 +85,25 @@ def test_unknown_key_rejected():
         s.tap("notakey")
     with pytest.raises(ValueError):
         s.modifier("hyper", True)
+
+
+def test_type_text_from_the_phone_keyboard():
+    b, s = make()
+    s.type_text("héllo 👍🏽‍\x07")  # control characters are dropped, joiners kept
+    assert b.events == [("text", "héllo 👍🏽‍")]
+    b.events.clear()
+    s.type_text("\x00\n")
+    assert b.events == []
+
+
+def test_type_text_with_a_command_modifier_held_becomes_shortcuts():
+    b, s = make()
+    s.modifier("ctrl", True)
+    s.type_text("cv")
+    s.modifier("ctrl", False)
+    assert b.events == [("key", "ctrl", True), ("key", "c", True), ("key", "c", False),
+                        ("key", "v", True), ("key", "v", False), ("key", "ctrl", False)]
+    b.events.clear()
+    s.modifier("shift", True)  # shift alone: still plain text
+    s.type_text("A")
+    assert b.events == [("key", "shift", True), ("text", "A")]
